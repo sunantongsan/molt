@@ -348,6 +348,7 @@ const EN = Object.freeze({
   "ภาษา": "Language",
   "ตามภาษาเครื่อง": "Device language",
   "จะใช้ภาษาอังกฤษเมื่อภาษาของเครื่องไม่ใช่ภาษาไทย": "Uses English when the device language is not Thai",
+  "โหมดกันเกมเด้ง (วาดภาพด้วย CPU)": "Crash-safe mode (draw on the CPU)",
   "เปลี่ยนภาษาได้ระหว่างพัก": "Change language between battles"
 });
 
@@ -384,6 +385,14 @@ document.getElementById('settingsBtn').addEventListener('click', () => {
   closeSheet();
   settingsDialog.showModal();
 });
+const safeDrawBox = document.getElementById('safeDraw');
+if (safeDrawBox) {
+  safeDrawBox.checked = !!window.__safeDraw;
+  safeDrawBox.addEventListener('change', () => {
+    try { localStorage.setItem('molt_sw', safeDrawBox.checked ? '1' : '0'); persist(); } catch (e) {}
+    location.reload();
+  });
+}
 languageSelect.addEventListener('change', () => {
   try {
     localStorage.setItem(LANGUAGE_KEY, languageSelect.value);

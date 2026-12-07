@@ -192,6 +192,7 @@
     <option value="en" lang="en">English</option>
   </select>
   <p data-tr="จะใช้ภาษาอังกฤษเมื่อภาษาของเครื่องไม่ใช่ภาษาไทย"></p>
+  <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="safeDraw"> <span data-tr="โหมดกันเกมเด้ง (วาดภาพด้วย CPU)"></span></label>
   <form method="dialog"><button data-tr="ปิด"></button></form>
 </dialog>
 <div id="sheet" class="hidden">
@@ -219,6 +220,23 @@
   <button class="btn ghost" id="adClose" disabled data-tr="ปิด">ปิด</button>
 </div>
 
+<script>
+// Safe drawing mode. Play's crash reports show the phone's graphics driver (adreno) crashing inside the app,
+// which closes the whole game. After a battle crash, the next sessions draw every canvas on the CPU instead
+// of the graphics chip (slower, but it keeps the driver out of it). Settings can switch it back.
+(function () {
+  try {
+    if (localStorage.getItem('molt_trace') && localStorage.getItem('molt_sw') === null) localStorage.setItem('molt_sw', '1');
+    if (localStorage.getItem('molt_sw') !== '1') return;
+    window.__safeDraw = true;
+    const orig = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, opts) {
+      if (type === '2d') opts = Object.assign({}, opts || {}, { willReadFrequently: true });
+      return orig.call(this, type, opts);
+    };
+  } catch (e) {}
+})();
+</script>
 <script>window.addEventListener('error',e=>{try{localStorage.setItem('molt_err',String(e.message||e.error||'?').slice(0,160)+' @'+String(e.filename||'').split('/').pop()+':'+e.lineno)}catch(x){}});</script>
 <script src="i18n.js"></script>
 <script>
