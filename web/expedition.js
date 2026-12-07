@@ -543,7 +543,16 @@ function freshPage(then) {
     veil.style.cssText = 'position:fixed;inset:0;z-index:2000;background:#1D5FA8;display:flex;align-items:center;justify-content:center;color:#fff;font:800 18px Mitr,system-ui,sans-serif';
     veil.textContent = then === 'exp' ? xt("🦆 เตรียมทัพใหม่…") : xt("🦆 เดินทัพกลับเมือง…");
     document.body.appendChild(veil);
-    setTimeout(() => { try { location.reload(); } catch (e) { sessionStorage.removeItem('molt_resume'); veil.remove(); enterTD(); renderTdHud(); } }, 60);
+    // Reopening right away kept the whole old battle in memory while the new page loaded: on phones that peak
+    // got the game killed the moment "back to camp" was tapped. So first let go of the heavy stuff (sound engine,
+    // pictures, the big screen canvas), give the phone a moment to really free it, THEN reopen.
+    setTimeout(() => {
+      try { SFX.shutdown && SFX.shutdown(); } catch (e) {}
+      try { releaseTiles(); for (const c of ART.values()) { c.width = c.height = 0; } ART.clear(); } catch (e) {}
+      try { for (const k in IMG) { const im = IMG[k]; if (im instanceof HTMLCanvasElement) { im.width = im.height = 0; } else if (im && im.src) { im.removeAttribute('src'); } } } catch (e) {}
+      try { cv.width = cv.height = 1; } catch (e) {}
+      setTimeout(() => { try { location.reload(); } catch (e) { location.href = location.href; } }, 450);
+    }, 60);
     return true;
   } catch (e) { return false; }
 }

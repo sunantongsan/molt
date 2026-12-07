@@ -399,7 +399,9 @@ const SFX = (() => {
     last[n] = now;
     try { if (real[n] && real[n]()) return; if (n === 'upgrade') defs.reward(); else if (defs[n]) defs[n](); } catch (e) {}
   }
-  return { init, play, get muted() { return muted; },
+  // free the audio engine before the page reopens itself (see freshPage in expedition.js)
+  function shutdown() { try { if (celebration) celebration.stop(); } catch (e) {} try { if (ac) ac.close(); } catch (e) {} ac = null; master = null; noiseBuf = null; }
+  return { init, play, shutdown, get muted() { return muted; },
     toggle() { muted = !muted; if (muted && celebration) celebration.stop(); try { localStorage.setItem('molt_mute', muted ? '1' : '0'); } catch (e) {} return muted; } };
 })();
 window.addEventListener('pointerdown', () => SFX.init(), { capture: true });
