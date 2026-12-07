@@ -29,19 +29,20 @@ public class MoltAds {
     }
 
     private void load() {
-        if (loading || ready != null) return;
+        if (loading || ready != null || activity.isFinishing() || activity.isDestroyed()) return;
         loading = true;
         RewardedAd.load(activity, BuildConfig.ADMOB_REWARDED, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
             @Override public void onAdLoaded(@NonNull RewardedAd ad) { loading = false; ready = ad; }
             @Override public void onAdFailedToLoad(@NonNull LoadAdError e) {
                 loading = false;
-                web.postDelayed(MoltAds.this::load, 30000);
+                if (!activity.isFinishing() && !activity.isDestroyed()) web.postDelayed(MoltAds.this::load, 30000);
             }
         });
     }
 
     private void done(boolean ok) {
-        web.post(() -> web.evaluateJavascript("window.__adDone && window.__adDone(" + ok + ")", null));
+        if (activity.isFinishing() || activity.isDestroyed()) return;   // the game page was reopened meanwhile
+        activity.runOnUiThread(() -> { try { web.evaluateJavascript("window.__adDone && window.__adDone(" + ok + ")", null); } catch (Throwable ignored) {} });
     }
 
     /** Returns true when an ad is being shown; false means "no ad available" so the web side can fall back. */
@@ -56,7 +57,7 @@ public class MoltAds {
                 @Override public void onAdDismissedFullScreenContent() { done(earned); load(); }
                 @Override public void onAdFailedToShowFullScreenContent(@NonNull AdError e) { done(false); load(); }
             });
-            ad.show(activity, reward -> earned = true);
+            try { ad.show(activity, reward -> earned = true); } catch (Throwable e) { done(false); }
         });
         return true;
     }

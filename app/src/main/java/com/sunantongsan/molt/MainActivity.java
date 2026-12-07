@@ -20,6 +20,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        CrashLog.install(getApplicationContext());
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         web = new WebView(this);
         WebSettings s = web.getSettings();
@@ -35,6 +36,9 @@ public class MainActivity extends Activity {
         // closed ("kicked out of the game"). Now the game simply reopens; coins and progress are in local storage.
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                // remember WHY the game page died (out of memory vs. a real crash), the game shows it on the next start
+                CrashLog.write(getApplicationContext(), "renderer " + (detail != null && detail.didCrash() ? "crashed" : "killed (out of memory)")
+                        + (detail != null ? " prio=" + detail.rendererPriorityAtExit() : "") + " ram=" + CrashLog.ram(MainActivity.this));
                 ViewGroup parent = (ViewGroup) view.getParent();
                 if (parent != null) parent.removeView(view);
                 view.destroy();
@@ -64,6 +68,8 @@ public class MainActivity extends Activity {
     private class PatchBridge {
         @JavascriptInterface public int version() { return Math.max(Patcher.bundledVersion(MainActivity.this), Patcher.liveVersion(MainActivity.this)); }
         @JavascriptInterface public String state() { return Patcher.stateJson(); }
+        /** Why the app/game died last time (empty if it didn't); reading it clears it. */
+        @JavascriptInterface public String lastCrash() { return CrashLog.take(getApplicationContext()); }
         @JavascriptInterface public void reload() { runOnUiThread(() -> { if (web != null) web.loadUrl(Patcher.startUrl(MainActivity.this)); }); }
     }
 
