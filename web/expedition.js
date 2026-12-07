@@ -475,10 +475,14 @@ function playRally(back) {
 function endExpedition(won) {
   if (X.phase === 'won' || X.phase === 'lost') return;
   if (won) {
-    X.phase = 'won'; X.endT = 0; SFX.play('fanfare');
+    X.phase = 'won'; X.endT = 0;
     X.banner = 3; X.bannerTxt = xt("ยึดป้อมแมวได้แล้ว!");
     for (const c of X.cats) if (c.hp > 0) { c.flee = true; }
-    for (let i = 0; i < 70; i++) confetto(X.forts.find(f => f.kind === 'fortress'));
+    // fewer effects at once: clear the fight's leftovers, then a smaller confetti burst; fanfare a beat later
+    X.parts.length = 0; X.shots.length = 0; X.floats.length = 0;
+    for (let i = 0; i < 24; i++) confetto(X.forts.find(f => f.kind === 'fortress'));
+    setTimeout(() => { if (X && X.phase === 'won') SFX.play('fanfare'); }, 350);
+    expTrace('ป้อมแตก');
   } else {
     X.phase = 'lost'; X.endT = 0; SFX.play('lose');
     X.banner = 2.5; X.bannerTxt = xt("ค่ายใหญ่พังแล้ว! 😿");
@@ -755,9 +759,12 @@ function hurt(t, dmg, from) {
   } else if (t.side === 'duck') { t.deadT = 0; throttle('quack', 0.3); }
   else if (t.kind && FORTS[t.kind]) {
     t.alive = false; X.smashed++; const coin = Math.round((t.kind === 'fortress' ? 60 : 18) * (1 + (dayN() - 1) * 0.1)); X.earned += coin; save.coins += coin;
-    floatText(t.x, t.y + 2.6, '+' + coin + '🪙', '#ffd84a'); for (let i = 0; i < 6; i++) coinPop(t.x, t.y);
-    X.rubble.push({ x: t.x, y: t.y, t: 0, big: t.kind === 'fortress' }); dust(t.x, t.y, 26); debris(t.x, t.y, 18);
-    X.shake = Math.max(X.shake, t.kind === 'fortress' ? 0.6 : 0.3); SFX.play('break'); setTimeout(() => SFX.play('thud'), 90);
+    floatText(t.x, t.y + 2.6, '+' + coin + '🪙', '#ffd84a'); for (let i = 0; i < (t.kind === 'fortress' ? 3 : 6); i++) coinPop(t.x, t.y);
+    // the fortress falling is the busiest moment of a march (every duck at the gate, the king, the fireworks):
+    // keep its effects light — a phone closed the game right there (day 34)
+    const big = t.kind === 'fortress';
+    X.rubble.push({ x: t.x, y: t.y, t: 0, big }); dust(t.x, t.y, big ? 10 : 26); debris(t.x, t.y, big ? 8 : 18);
+    X.shake = Math.max(X.shake, big ? 0.25 : 0.3); SFX.play('break'); if (!big) setTimeout(() => SFX.play('thud'), 90);
     if (t.kind === 'fortress') endExpedition(true); else checkUnlocks();
   } else if (t.slot) {
     t.slot.hut = null; dust(t.x, t.y, 16); debris(t.x, t.y, 10); SFX.play('crack'); X.rubble.push({ x: t.x, y: t.y, t: 0, small: true }); if (X.rubble.length > 24) X.rubble.splice(X.rubble.findIndex(r => r.small), 1);
@@ -1084,7 +1091,7 @@ function expUpdate(dt) {
   if (X.banner > 0) X.banner -= dt;
   if (X.shake > 0) X.shake = Math.max(0, X.shake - dt);
   if (X.phase === 'intro') { X.introT += dt; X.camY = Math.max(0, (XL - viewSpan()) * Math.max(0, 1 - X.introT / 2.6) ** 2); if (X.introT > 2.8) { X.phase = 'fight'; X.camY = 0; if (!save.tut || !save.tut.exp) startExpTut(); } updateFx(dt); return; }
-  if (X.phase === 'won' || X.phase === 'lost') { X.endT += dt; updateFx(dt); for (const c of X.cats) if (c.flee && c.hp > 0) { c.y += dt * 3; c.walk += dt * 6; c.my = -1; } if (X.endT > (X.phase === 'won' ? 2.6 : 1.8)) showExpResult(); return; }
+  if (X.phase === 'won' || X.phase === 'lost') { X.endT += dt; X.traceT = (X.traceT || 0) - dt; if (X.traceT <= 0) { X.traceT = 0.5; expTrace(X.phase === 'won' ? 'ป้อมแตก' : 'แพ้'); } updateFx(dt); for (const c of X.cats) if (c.flee && c.hp > 0) { c.y += dt * 3; c.walk += dt * 6; c.my = -1; } if (X.endT > (X.phase === 'won' ? 2.6 : 1.8)) showExpResult(); return; }
   // huts: train ducks / shoot / heal
   for (const h of X.huts) {
     if (h.hp <= 0) continue; h.pop = Math.max(0, h.pop - dt); h.hit = Math.max(0, h.hit - dt);
@@ -1208,9 +1215,10 @@ function expUpdate(dt) {
   X.uiT = (X.uiT || 0) - dt; if (X.uiT <= 0) { X.uiT = 0.2; renderExpUi(); }
   // crash breadcrumb: if the app dies mid-battle, the welcome screen shows where it happened next time
   X.traceT = (X.traceT || 0) - dt;
-  if (X.traceT <= 0) { X.traceT = 2; try { localStorage.setItem('molt_trace', JSON.stringify({ day: T.wave, t: Math.round(X.t), forts: X.forts.filter(f => !f.alive).length + '/' + X.forts.length, cats: X.cats.length, ducks: X.ducks.length, huts: X.huts.length, fx: X.parts.length, mem: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : -1, ads: window.__adsSeen || 0, days: window.__daysPlayed || 0, ms: Math.round(X.drawMs || 0), ram: navigator.deviceMemory || 0, dpr: window.__dprCap || 0, at: Date.now() })); } catch (e) {} }
+  if (X.traceT <= 0) { X.traceT = 0.5; expTrace(); }
 }
 
+function expTrace(step) { try { const o = { day: T.wave, t: Math.round(X.t), forts: X.forts.filter(f => !f.alive).length + '/' + X.forts.length, cats: X.cats.length, ducks: X.ducks.length, huts: X.huts.length, fx: X.parts.length, mem: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1e6) : -1, ads: window.__adsSeen || 0, days: window.__daysPlayed || 0, ms: Math.round(X.drawMs || 0), ram: navigator.deviceMemory || 0, dpr: window.__dprCap || 0, at: Date.now() }; if (step) o.step = step + ' +' + (X.endT || 0).toFixed(1) + 's'; localStorage.setItem('molt_trace', JSON.stringify(o)); } catch (e) {} }
 // ---------- effects ----------
 function updateFx(dt) {
   for (const p of X.parts) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.kind !== 'plus' && p.kind !== 'spark') p.vz -= 9 * dt; if (p.z < 0) { p.z = 0; p.vz *= -0.3; p.vx *= 0.6; p.vy *= 0.6; } }
