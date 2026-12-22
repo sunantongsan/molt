@@ -237,13 +237,6 @@
   <button class="btn ad" id="adBtn" data-tr="🎬 ดูโฆษณา รับ x3">🎬 ดูโฆษณา รับ x3</button>
   <button class="btn" id="next" data-tr="🦆 กลับบ้านเป็ด">🦆 กลับบ้านเป็ด</button>
 </div>
-<div id="adFake" class="ui hidden">
-  <div class="sub" style="font-size:13px;opacity:.7" data-tr="โฆษณา (ตัวอย่าง — ในแอปจะเป็นโฆษณาจริง)">โฆษณา (ตัวอย่าง — ในแอปจะเป็นโฆษณาจริง)</div>
-  <div style="font-size:64px">🦆📺</div>
-  <div class="big" id="adCount">5</div>
-  <button class="btn ghost" id="adClose" disabled data-tr="ปิด">ปิด</button>
-</div>
-
 <script>
 // Safe drawing mode. Play's crash reports show the phone's graphics driver (adreno) crashing inside the app,
 // which closes the whole game. After a battle crash, the next sessions draw every canvas on the CPU instead
@@ -450,35 +443,36 @@ window.addEventListener('pointerdown', () => SFX.init(), { capture: true });
 try { document.fonts.load('700 16px Mitr'); document.fonts.load('500 16px Mitr'); } catch (e) {}
 
 // ---------- Rewarded ads ----------
-// In the Android app the AndroidAds bridge shows a real AdMob rewarded ad; in a browser we
-// show a short placeholder so the flow can be tested.
+// The ordinary next/retry actions are independent of rewarded ads.
 const Ads = {
   show(done) {
-    // Ignore a second tap until the current Android callback has settled.
     if (Ads.cb) return;
     Ads.cb = done;
-    if (window.AndroidAds || window.AndroidPatch) {
-      let shown = false;
-      try { shown = AndroidAds.showRewarded(); } catch (e) {}
-      if (!shown) { Ads.cb = null; if (typeof toast === 'function') toast(tr("โฆษณายังไม่พร้อม ลองใหม่อีกสักครู่")); }
-      return;
-    }
-    const box = document.getElementById('adFake'), cnt = document.getElementById('adCount'), close = document.getElementById('adClose');
-    let n = 5; cnt.textContent = n; close.disabled = true; box.classList.remove('hidden');
-    const tick = setInterval(() => {
-      n--; cnt.textContent = Math.max(0, n);
-      if (n <= 0) { clearInterval(tick); close.disabled = false; close.textContent = tr("รับรางวัล ✔"); }
-    }, 1000);
-    close.onclick = () => { box.classList.add('hidden'); close.textContent = tr("ปิด"); Ads.finish(true); };
+    // No overlay or synthetic rewards if the native bridge is offline.
+    Ads.timer = setTimeout(() => Ads.finish(false), 120000);
+    let shown = false;
+    try { shown = window.AndroidAds?.showRewarded() === true; } catch (_) {}
+    if (!shown) Ads.finish(false);
   },
   finish(ok) {
     const cb = Ads.cb;
     if (!cb) return;
     Ads.cb = null;
+    clearTimeout(Ads.timer);
     if (ok === true) window.__adsSeen = (window.__adsSeen || 0) + 1;
+    else if (typeof toast === 'function') {
+      const next = document.getElementById('next');
+      const action = next && next.offsetWidth ? next.textContent : '';
+      toast(gameLanguage === 'en' ? 'Ad unavailable. ' + (action || 'Keep playing!') :
+        'ไม่ได้รับโบนัสโฆษณา ' + (action ? 'กด ' + action + ' ได้เลย' : 'เล่นต่อได้เลย'));
+    }
     cb(ok === true);
   },
 };
+document.getElementById('next').addEventListener('click', () => {
+  clearTimeout(Ads.timer);
+  Ads.cb = null;
+}, true);
 window.__adDone = ok => Ads.finish(ok);
 
 // ---------- Levels ----------
