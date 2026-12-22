@@ -145,6 +145,30 @@
   #settings p{font-weight:400}
   #settings button{display:block;margin-left:auto;background:#f6dcaa;cursor:pointer}
 </style>
+<style>
+  button:enabled:active { filter:brightness(.82); }
+  button:focus-visible { outline:3px solid #ffda54; outline-offset:2px }
+</style>
+<script>
+// Capture presses before menus stop propagation. No overlay or change to hit boxes.
+(() => {
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const feedback = new WeakMap();
+  document.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || !(e.target instanceof Element)) return;
+    const b = e.target.closest('button:enabled');
+    if (!b || !b.animate) return;
+    const previous = feedback.get(b);
+    if (previous) previous.cancel();
+    const pressed = {filter:'brightness(.77)', outline:'3px solid #fff4ab', outlineOffset:'-4px'};
+    const released = {filter:'brightness(1)', outline:'0px solid transparent', outlineOffset:'-4px'};
+    if (!motion.matches && CSS.supports('scale','0.96')) {
+      pressed.scale='0.96'; released.scale='1';
+    }
+    feedback.set(b,b.animate([pressed, released], {duration:165,easing:'ease-out'}));
+  }, {capture:true,passive:true});
+})();
+</script>
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -430,8 +454,10 @@ try { document.fonts.load('700 16px Mitr'); document.fonts.load('500 16px Mitr')
 // show a short placeholder so the flow can be tested.
 const Ads = {
   show(done) {
+    // Ignore a second tap until the current Android callback has settled.
+    if (Ads.cb) return;
     Ads.cb = done;
-    if (window.AndroidAds) {
+    if (window.AndroidAds || window.AndroidPatch) {
       let shown = false;
       try { shown = AndroidAds.showRewarded(); } catch (e) {}
       if (!shown) { Ads.cb = null; if (typeof toast === 'function') toast(tr("โฆษณายังไม่พร้อม ลองใหม่อีกสักครู่")); }
@@ -445,7 +471,13 @@ const Ads = {
     }, 1000);
     close.onclick = () => { box.classList.add('hidden'); close.textContent = tr("ปิด"); Ads.finish(true); };
   },
-  finish(ok) { const cb = Ads.cb; Ads.cb = null; window.__adsSeen = (window.__adsSeen || 0) + 1; if (cb) cb(!!ok); },
+  finish(ok) {
+    const cb = Ads.cb;
+    if (!cb) return;
+    Ads.cb = null;
+    if (ok === true) window.__adsSeen = (window.__adsSeen || 0) + 1;
+    cb(ok === true);
+  },
 };
 window.__adDone = ok => Ads.finish(ok);
 
