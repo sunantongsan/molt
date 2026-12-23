@@ -598,8 +598,12 @@ function adCoins() { return Math.max(150, buildCost() * 3); }
 function pulseAd() { const b = $('xAd'); if (!b || b.classList.contains('hidden')) return; b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); }
 function watchAdForCoins() {
   if (!X || X.phase !== 'fight') return;
-  const amt = adCoins(); SFX.play('click');
-  Ads.show(ok => { if (!ok || !X) return; save.coins += amt; persist(); SFX.play('reward'); toast(xt("ได้เหรียญ +🪙{0}", amt)); for (let i = 0; i < 8; i++) coinPop(X.camp.x, X.camp.y); renderExpUi(); });
+  const amt = adCoins(), battle = X; SFX.play('click');
+  Ads.show(ok => {
+    if (!ok) return;
+    save.coins += amt; persist(); SFX.play('reward'); toast(xt("ได้เหรียญ +🪙{0}", amt));
+    if (X === battle) { for (let i = 0; i < 8; i++) coinPop(X.camp.x, X.camp.y); renderExpUi(); }
+  }, $('xAd'), () => X === battle && X.phase === 'fight');
 }
 function pulseBuild() { const b = $('xBuild'); if (!b) return; b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); }
 

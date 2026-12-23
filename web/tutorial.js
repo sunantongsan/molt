@@ -12,14 +12,14 @@ function elRect(sel) {
 }
 function fieldRect(x, y, rr, up) { const p = dproj(x, y); return { x: p.x, y: p.y - (up || 0) * dk, r: rr * dk }; }
 function padRect(id) { const pd = padList().find(q => q.id === id); return pd ? fieldRect(pd.x, pd.y, 0.8) : fieldRect(2.6, HOUSE_Y + 0.4, 0.8); }
-function firstEmptySlot() { for (let s = 0; s < SLOTS; s++) if (!platAt(s)) return s; return 0; }
+function firstEmptySlot() { if (!platAt(2)) return 2; for (let s = 0; s < SLOTS; s++) if (!platAt(s)) return s; return 0; }
 
 const TUT = {
   td: [
     { text: tr("นี่คือไข่ทองคำ 🥚✨ สมบัติของเมืองเป็ด\nฝูงแมวจะบุกมาจากด้านบนเพื่อแย่งไข่ไป ต้องรักษาไว้ให้ได้!"), at: () => fieldRect(0, EGG_Y - 0.8, 1.3) },
     { text: tr("นี่คือเป็ดหัวหน้า 🦆\nลากนิ้วพาเดินไปฟาดแมวที่ปีนหรือมุดเข้ามาด้วยทัพพี และไปยืนใต้บันไดเพื่อผลักล้ม"), at: () => fieldRect(D.lead.x, D.lead.y, 0.9, 0.5) },
     { text: tr("เป็ดยืนเฝ้าบนกำแพงเมือง 🏰 ตรงกลางคือประตู 🚪\nระวังรถกระทุ้งประตู กับแมวแบกบันไดปีนกำแพง! พาเป็ดหัวหน้าไปยืนใต้บันไดเพื่อผลักล้ม"), at: () => fieldRect(0, WALL_IN, 2.6, 0.9) },
-    { text: tr("แตะเครื่องหมาย ➕ บนกำแพง เพื่อสร้างป้อมเป็ดเพิ่ม\nจ่ายเหรียญแล้วเป็ดขึ้นป้อมทันที"), at: () => { const q = platPos(firstEmptySlot()); return fieldRect(q.x, q.y, 0.8, 0.3); } },
+    { text: gameLanguage === 'en' ? "Start with two towers. Defeat cats to earn coins.\nTap a green + on the wall to build another tower." : "เริ่มด้วย 2 ป้อม ล้มแมวเพื่อเก็บเหรียญ\nเมื่อ + บนกำแพงเป็นสีเขียว แตะเพื่อสร้างป้อมเพิ่ม", at: () => { const q = platPos(firstEmptySlot()); return fieldRect(q.x, q.y, 1, 0.2); } },
     { text: tr("แตะที่ตัวเป็ดบนกำแพง เพื่ออัปเกรด ⬆️ ย้าย 🔀 หรือขาย 💰\nเลเวล 4, 7, 10 ป้อมจะเปลี่ยนร่าง: ไม้ → หิน → เหล็ก → ทองคำ"), at: () => { const q = platPos(T.plats[0] ? T.plats[0].slot : 2); return fieldRect(q.x, q.y, 0.8, 0.6); } },
     { text: tr("แตะเป็ดบนกำแพงเพื่อเปลี่ยนอาวุธ 🥢🍴🌶️ หมวกจะเปลี่ยนตามอาวุธด้วย\nแตะบ้านเพื่ออัปเป็ดหัวหน้า เสริมกำแพง และระเบิดพริก"), at: () => elRect('#houseBtn') },
     { text: tr("ตั้งค่ายเป็ดวางกับดัก ⛺ เป็ดจะปีนออกไปวางไม้กระดก (แมวเหยียบแล้วดีดกระเด็น) กับระเบิดปลาทู\nแตะที่เต็นท์เพื่อตั้งหรืออัปเกรดค่าย • ของช่วยรบอยู่แถบล่างจอ"), at: () => fieldRect(CAMP_POS[0].x, CAMP_POS[0].y - 0.4, 1.1) },

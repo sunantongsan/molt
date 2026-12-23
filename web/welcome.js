@@ -67,10 +67,45 @@ function onWelcomeDone(fn) { if (WEL.open) WEL.after.push(fn); else fn(); }
     // a picture that failed to load also counts, so one missing file can't hang the screen
     return all.filter(i => i instanceof HTMLCanvasElement || i.complete).length / all.length;
   }
+  // New Year gift. One atomic local save for both the coins and the receipt.
+  function showNewYearGift() {
+    const active = () => Date.now() >= Date.parse('2027-01-01T00:00:00+07:00') &&
+      Date.now() < Date.parse('2027-01-15T00:00:00+07:00');
+    if (WEL.resume || save.ny2027 || !active()) return;
+    const th = gameLanguage === 'th';
+    const gift = document.createElement('button');
+    gift.id = 'nyGift';
+    gift.style.cssText = 'font:700 min(4.5vw,19px) Mitr,sans-serif;line-height:1.28;padding:10px 14px;border:2px solid #ffe397;border-radius:16px;background:linear-gradient(#ca3048,#971338);color:white;box-shadow:0 4px #61122b;transition:transform .09s';
+    gift.innerHTML = th ? '🎁 ปีใหม่ 2027 · รับ 127 เหรียญ<br><small>1–14 ม.ค. · ครั้งเดียวต่อเซฟ</small>' : '🎁 New Year · Claim 127 coins<br><small>1–14 Jan 2027 · Once per save</small>';
+    gift.onpointerdown = () => gift.style.transform = 'scale(.95)';
+    gift.onpointercancel = gift.onpointerup = gift.onpointerleave = () => gift.style.transform = '';
+    gift.onclick = () => {
+      if (!WEL.open || gift.disabled || save.ny2027) return;
+      if (!active()) { gift.remove(); return; }
+      try {
+        const stored = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
+        if (stored.ny2027) { gift.remove(); return; }
+        const total = save.coins + 127;
+        if (!Number.isFinite(total)) throw Error('Invalid balance');
+        localStorage.setItem(SAVE_KEY, JSON.stringify({...save,coins:total,ny2027:true}));
+        save.coins = total;
+        save.ny2027 = true;
+      } catch (_) {
+        gift.textContent = th ? 'บันทึกไม่ได้ · แตะเพื่อลองอีกครั้ง' : 'Save failed · Tap to retry';
+        return;
+      }
+      gift.disabled = true;
+      gift.style.background = '#097352';
+      gift.textContent = th ? '✓ รับแล้ว +127 เหรียญ' : '✓ 127 coins added';
+      try { SFX.init(); SFX.play('reward'); } catch (_) {}
+    };
+    go.before(gift);
+  }
   function setReady(text) {
     if (WEL.ready) return; WEL.ready = true;
     fill.classList.remove('busy'); fill.style.width = '100%';
     msg.textContent = text || tr("พร้อมแล้ว!"); go.style.display = ''; skip.style.display = 'none';
+    showNewYearGift();
     if (WEL.resume) { const r = WEL.resume; WEL.resume = null; close(); if (r === 'exp') setTimeout(() => { try { if (state === 'td' && D && D.phase === 'build') startWave(); } catch (e) {} }, 250); }
   }
   function curVersion() { try { return window.AndroidPatch ? AndroidPatch.version() : 0; } catch (e) { return 0; } }
