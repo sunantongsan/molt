@@ -43,3 +43,34 @@ jobs:
         with:
           name: molt-ad-repair-test-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Install Android emulator (Google APIs)
+        run: |
+          sdkmanager 'emulator' 'system-images;android-35;google_apis;x86_64'
+          echo no | avdmanager create avd --force -n molt-qa -k 'system-images;android-35;google_apis;x86_64'
+      - name: Start emulator and test actual Google TEST rewarded ad
+        timeout-minutes: 12
+        run: |
+          if [ ! -e /dev/kvm ]; then echo 'Android hardware acceleration unavailable'; exit 1; fi
+          sudo chmod a+rw /dev/kvm
+          emulator -avd molt-qa -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect >/tmp/molt-emulator.log 2>&1 &
+          adb wait-for-device
+          for i in $(seq 1 90); do
+            [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break
+            sleep 4
+          done
+          adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          gradle :app:connectedDebugAndroidTest --no-daemon
+          adb logcat -d -s MoltAds MoltAdsTest | tee /tmp/molt-test-ads.log
+          grep -q 'Rewarded impression' /tmp/molt-test-ads.log
+      - name: Save Android test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: molt-android-test-evidence
+          path: |
+            /tmp/molt-test-ads.log
+            /tmp/molt-emulator.log
+            app/build/outputs/androidTest-results/
