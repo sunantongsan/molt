@@ -1,0 +1,29 @@
+name: Verify MOLT Play bundle
+on:
+  push:
+    branches: [molt-vip-60]
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - run: |
+          sed -i "s/applicationId 'com.sunantongsan.molt'/applicationId 'com.sunantongsan.ghostmatch3'/; /implementation 'com.google.android.gms/i\    implementation 'com.android.billingclient:billing:8.3.0'" app/build.gradle
+          gradle :app:bundleRelease -PversionCode=60 -PversionName=1.0.4 -PadmobAppId=ca-app-pub-4585492700643566~4565298058 -PadmobRewarded=ca-app-pub-4585492700643566/1483984937
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-molt
+          path: app/build/outputs/bundle/release/*.aab
+          retention-days: 2
