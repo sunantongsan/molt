@@ -94,7 +94,7 @@ const RING = 4.4, PLAT_R = 2.75;   // old ring sizes, only used by leftover fall
 function wallX(i) { return (i - (NWALL - 1) / 2) * WALL_W; }
 if (!save.td) save.td = {
   wave: 1, house: 1, fence: 1, bomb: 1,
-  plats: [{ slot: 2, w: 'bow', lvl: 1 }, { slot: 6, w: 'bow', lvl: 1 }],
+  plats: [{ slot: 1, w: 'bow', lvl: 1 }, { slot: 3, w: 'bow', lvl: 1 }],
 };
 const T = save.td;
 if (T.expand === undefined) T.expand = 0;
@@ -194,6 +194,7 @@ function enterTD() {
   closeSheet(); renderTdHud();
 }
 function startWave() {
+  closeBaseMenu();
   if (D.phase !== 'build') return;
   SFX.init(); SFX.play('horn');
   closeSheet();
@@ -1363,6 +1364,19 @@ function tapField(cx, cy) {
       if (!save.td.walked) { save.td.walked = true; persist(); }
       return;
     } }
+  // Include the entire visible build marker and price in the touch target.
+  if (D.phase === 'build') {
+    for (let i = 0; i < SLOTS; i++) {
+      if (platAt(i)) continue;
+      const q = platPos(i), pos = dproj(q.x, q.y);
+      if (Math.abs(cx - pos.x) <= Math.max(23, dk * .62) &&
+          cy >= pos.y - dk * 1.12 && cy <= pos.y + Math.max(24, dk * .62)) {
+        SFX.play('click');
+        if (D.moveFrom != null) finishMove(i); else openBaseMenu(i);
+        return;
+      }
+    }
+  }
   // duck turrets (drawn raised, so test a little above the ground point too)
   for (let s = 0; s < SLOTS; s++) {
     const q = platPos(s);
@@ -1604,7 +1618,15 @@ function openBaseMenu(s) {
     const b = document.createElement('button');
     b.style.cssText = `border:0;border-radius:14px;width:62px;padding:6px 2px 5px;font-family:Mitr,system-ui,sans-serif;color:#fff;display:flex;flex-direction:column;align-items:center;gap:1px;background:${ok ? 'linear-gradient(#5fd06a,#2f9a3e)' : '#8a8070'};box-shadow:0 3px 0 ${ok ? '#1f6a2a' : '#5a5246'}`;
     b.innerHTML = `<span style="font-size:20px;line-height:1">${icon}</span><b style="font-size:11px">${label}</b>${sub ? `<small style="font-size:10px;color:#ffe680">${sub}</small>` : ''}`;
-    b.onclick = e => { e.stopPropagation(); SFX.init(); if (!ok) { SFX.play('gateBad'); return; } fn(); };
+    b.onclick = e => { e.stopPropagation(); SFX.init(); if (!ok) {
+      SFX.play('gateBad');
+      if (!p) {
+        const gap = buildCost() - Math.floor(save.coins);
+        closeBaseMenu();
+        toast(gameLanguage === 'en' ? 'Need ' + gap + ' more coins. Defeat cats to earn them!' : 'ขาดอีก ' + gap + ' เหรียญ ล้มแมวเพื่อเก็บเหรียญ');
+      }
+      return;
+    } fn(); };
     b.onpointerdown = e => e.stopPropagation();
     m.appendChild(b); return b;
   };
@@ -1629,6 +1651,10 @@ function openBaseMenu(s) {
     if (!idle) { const n = document.createElement('div'); n.style.cssText = 'position:absolute;left:0;right:0;top:100%;text-align:center;font:700 10px Mitr,system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000;margin-top:2px'; n.textContent = tr("ย้าย/ขายได้ตอนพัก"); m.appendChild(n); }
   }
   document.body.appendChild(m);
+  if (D.phase === "build" && m.getBoundingClientRect().top < $("waveBtn").getBoundingClientRect().bottom + 6) {
+    m.style.top = Math.min(H - m.offsetHeight - 6, sp.y + dk * .75) + "px";
+    m.style.transform = "translateX(-50%)";
+  }
   const r = m.getBoundingClientRect(); m.style.left = Math.max(r.width / 2 + 6, Math.min(W - r.width / 2 - 6, sp.x)) + 'px';
 }
 function openSlot(s) {
@@ -1746,6 +1772,12 @@ function renderDayCard() {
   if (window.MoltDayCard && window.MoltDayCard(card)) return;   // march days (16+) fill it in themselves
   $('waveBtn').classList.add('city');
   $('dcMode').innerHTML = (boss ? tr("👑 วันบอส! ราชาแมวมาเอง") : tr("🛡️ ปกป้องไข่ทองคำ")) + '<small>' + tr("ยิงแมวให้หมดก่อนมันถึงประตูเมือง") + '</small>';
+  if (T.wave <= 3 && T.plats.length < SLOTS) {
+    const ready = save.coins >= buildCost();
+    $('dcMode').querySelector('small').textContent = gameLanguage === 'en'
+      ? (ready ? 'Tap a green + to build a tower' : 'Defeat cats to earn coins for towers')
+      : (ready ? 'แตะ + สีเขียวบนกำแพงเพื่อสร้างป้อม' : 'ล้มแมว เก็บเหรียญไว้สร้างป้อม');
+  }
   $('dcFoesT').textContent = ''; $('dcFoes').innerHTML = '';
   $('dcInfo').innerHTML = `<span>${wx.icon} ${wx.name}</span>` + (T.lastStars ? `<span class="st">${tr("เมื่อวาน")} ${'★'.repeat(T.lastStars)}<i>${'★'.repeat(3 - T.lastStars)}</i></span>` : '');
 }
@@ -2871,15 +2903,26 @@ function drawFx(f) {
   ctx.restore();
 }
 function drawEmptySlot(s, p) {
-  const k = dk, t = performance.now() / 1000, mv = D.moveFrom !== undefined && D.moveFrom !== null, pulse = 1 + Math.sin(t * 4 + s) * (mv ? 0.12 : 0.05);
-  ctx.save(); ctx.translate(p.x, p.y); ctx.scale(pulse, pulse);
-  ctx.fillStyle = mv ? 'rgba(255,220,90,.45)' : 'rgba(0,0,0,.22)'; ctx.beginPath(); ctx.ellipse(0, 0, k * 0.5, k * 0.2, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = mv ? '#ffe680' : 'rgba(255,255,255,.85)'; ctx.lineWidth = 2.5; ctx.setLineDash([5, 4]); ctx.lineDashOffset = -t * 10;
-  ctx.beginPath(); ctx.ellipse(0, 0, k * 0.5, k * 0.2, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-  ctx.font = `900 ${Math.round(k * 0.5)}px Mitr,system-ui,sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,.5)';
-  ctx.strokeText('+', 0, -k * 0.32); ctx.fillStyle = '#fff'; ctx.fillText('+', 0, -k * 0.32);
-  if (!mv) { ctx.font = `800 ${Math.round(Math.max(10, k * 0.24))}px Mitr,system-ui,sans-serif`; ctx.lineWidth = 3; const tx = `🪙${buildCost()}`; ctx.strokeText(tx, 0, k * 0.36); ctx.fillStyle = save.coins >= buildCost() ? '#ffe680' : '#fff'; ctx.fillText(tx, 0, k * 0.36); }
-  ctx.textBaseline = 'alphabetic'; ctx.restore();
+  const move = D.moveFrom != null, price = buildCost(), can = move || save.coins >= price;
+  const r = Math.max(16, Math.min(23, dk * .46)), y = -dk * .45;
+  ctx.save(); ctx.translate(p.x, p.y);
+  function disc(x, y, r, color) {
+    ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fillStyle=color; ctx.fill();
+  }
+  disc(0,y+2,r+2,'#372817');
+  disc(0,y,r+1,can ? '#fff396' : '#ffffff');
+  disc(0,y,r-2,move ? '#ae6100' : can ? '#058045' : '#425572');
+  ctx.strokeStyle='#fff'; ctx.lineCap='round';ctx.lineWidth=r*.28;
+  ctx.beginPath();ctx.moveTo(-r*.47,y);ctx.lineTo(r*.47,y);ctx.moveTo(0,y-r*.47);ctx.lineTo(0,y+r*.47);ctx.stroke();
+  if (!move) {
+    const label=String(price), cy=y+r+10;
+    ctx.font='900 13px Mitr,system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    const w=Math.max(44,ctx.measureText(label).width+25);
+    ctx.fillStyle='#261d19';ctx.beginPath();ctx.roundRect(-w/2,cy-10,w,20,9);ctx.fill();
+    disc(10-w/2,cy,6,'#ffbc10');disc(10-w/2,cy,3,'#ffe687');
+    ctx.fillStyle='#fff';ctx.fillText(label,7,cy);
+  }
+  ctx.restore();
 }
 // ---------- side walls (the U) and the gatehouse ----------
 // The same capstone and masonry lighting ties the front wall to the side wings.

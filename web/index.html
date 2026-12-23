@@ -145,6 +145,30 @@
   #settings p{font-weight:400}
   #settings button{display:block;margin-left:auto;background:#f6dcaa;cursor:pointer}
 </style>
+<style>
+  button:enabled:active { filter:brightness(.82); }
+  button:focus-visible { outline:3px solid #ffda54; outline-offset:2px }
+</style>
+<script>
+// Capture presses before menus stop propagation. No overlay or change to hit boxes.
+(() => {
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
+  const feedback = new WeakMap();
+  document.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || !(e.target instanceof Element)) return;
+    const b = e.target.closest('button:enabled');
+    if (!b || !b.animate) return;
+    const previous = feedback.get(b);
+    if (previous) previous.cancel();
+    const pressed = {filter:'brightness(.77)', outline:'3px solid #fff4ab', outlineOffset:'-4px'};
+    const released = {filter:'brightness(1)', outline:'0px solid transparent', outlineOffset:'-4px'};
+    if (!motion.matches && CSS.supports('scale','0.96')) {
+      pressed.scale='0.96'; released.scale='1';
+    }
+    feedback.set(b,b.animate([pressed, released], {duration:165,easing:'ease-out'}));
+  }, {capture:true,passive:true});
+})();
+</script>
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -213,13 +237,6 @@
   <button class="btn ad" id="adBtn" data-tr="🎬 ดูโฆษณา รับ x3">🎬 ดูโฆษณา รับ x3</button>
   <button class="btn" id="next" data-tr="🦆 กลับบ้านเป็ด">🦆 กลับบ้านเป็ด</button>
 </div>
-<div id="adFake" class="ui hidden">
-  <div class="sub" style="font-size:13px;opacity:.7" data-tr="โฆษณา (ตัวอย่าง — ในแอปจะเป็นโฆษณาจริง)">โฆษณา (ตัวอย่าง — ในแอปจะเป็นโฆษณาจริง)</div>
-  <div style="font-size:64px">🦆📺</div>
-  <div class="big" id="adCount">5</div>
-  <button class="btn ghost" id="adClose" disabled data-tr="ปิด">ปิด</button>
-</div>
-
 <script>
 // Safe drawing mode. Play's crash reports show the phone's graphics driver (adreno) crashing inside the app,
 // which closes the whole game. After a battle crash, the next sessions draw every canvas on the CPU instead
@@ -426,28 +443,83 @@ window.addEventListener('pointerdown', () => SFX.init(), { capture: true });
 try { document.fonts.load('700 16px Mitr'); document.fonts.load('500 16px Mitr'); } catch (e) {}
 
 // ---------- Rewarded ads ----------
-// In the Android app the AndroidAds bridge shows a real AdMob rewarded ad; in a browser we
-// show a short placeholder so the flow can be tested.
+// This bridge supports the currently published Android build. No browser/fake rewards.
 const Ads = {
-  show(done) {
-    Ads.cb = done;
-    if (window.AndroidAds) {
-      let shown = false;
-      try { shown = AndroidAds.showRewarded(); } catch (e) {}
-      if (!shown) { Ads.cb = null; if (typeof toast === 'function') toast(tr("โฆษณายังไม่พร้อม ลองใหม่อีกสักครู่")); }
+  pending: null,
+  orphaned: false,
+  show(done, button = document.getElementById('adBtn'), valid = () => true) {
+    if (Ads.pending || Ads.orphaned) {
+      if (typeof toast === 'function') toast(gameLanguage === 'th'
+        ? 'โฆษณาก่อนหน้ายังไม่จบ เล่นต่อได้เลย' : 'Previous ad not finished. Keep playing!');
       return;
     }
-    const box = document.getElementById('adFake'), cnt = document.getElementById('adCount'), close = document.getElementById('adClose');
-    let n = 5; cnt.textContent = n; close.disabled = true; box.classList.remove('hidden');
-    const tick = setInterval(() => {
-      n--; cnt.textContent = Math.max(0, n);
-      if (n <= 0) { clearInterval(tick); close.disabled = false; close.textContent = tr("รับรางวัล ✔"); }
-    }, 1000);
-    close.onclick = () => { box.classList.add('hidden'); close.textContent = tr("ปิด"); Ads.finish(true); };
+    const p = {done, button, valid, result:button.id !== 'xAd', label:button.innerHTML, started:Date.now(), phase:'loading'};
+    Ads.pending = p;
+    button.disabled = true;
+    const loading = gameLanguage === 'th' ? '⏳ กำลังโหลดโฆษณา…' : '⏳ Loading ad…';
+    if (p.result) button.innerHTML = loading;
+    else if (typeof toast === 'function') toast(loading);
+    button.setAttribute('aria-busy','true');
+    const native = window.AndroidAds;
+    if (!native || typeof native.showRewarded !== 'function') { Ads.finish(false); return; }
+    const start = () => {
+      if (Ads.pending !== p || p.phase !== 'loading') return false;
+      p.phase = 'showing';
+      let shown = false;
+      try { shown = native.showRewarded() === true; } catch (_) {}
+      if (Ads.pending !== p) return true;
+      if (shown) {
+        clearTimeout(p.timer);
+        // Keep a legacy callback isolated even if Android never responds.
+        p.timer = setTimeout(() => { Ads.orphaned = true; Ads.finish(false); }, 180000);
+        return true;
+      }
+      p.phase = 'loading';
+      return false;
+    };
+    // One immediate attempt also starts native preloading if needed. Poll readiness,
+    // not ad requests, for at most 10 seconds. The ordinary next/retry button stays usable.
+    if (!document.hidden && start()) return;
+    const poll = () => {
+      if (Ads.pending !== p) return;
+      if (!p.valid()) { Ads.cancel(); return; }
+      if (Date.now() - p.started >= 10000) { Ads.finish(false); return; }
+      let ready = false;
+      try { ready = native.isReady() === true; } catch (_) {}
+      if (ready && !document.hidden && start()) return;
+      p.timer = setTimeout(poll, 350);
+    };
+    p.timer = setTimeout(poll, 350);
   },
-  finish(ok) { const cb = Ads.cb; Ads.cb = null; window.__adsSeen = (window.__adsSeen || 0) + 1; if (cb) cb(!!ok); },
+  finish(ok, quiet = false) {
+    const p = Ads.pending;
+    if (!p) return;
+    Ads.pending = null;
+    clearTimeout(p.timer);
+    p.button.disabled = false;
+    if (p.result) p.button.innerHTML = p.label;
+    p.button.removeAttribute('aria-busy');
+    if (ok === true) window.__adsSeen = (window.__adsSeen || 0) + 1;
+    else if (!quiet && typeof toast === 'function') {
+      toast(gameLanguage === 'th' ? 'ยังไม่ได้รับโบนัสโฆษณา เล่นต่อได้เลย' :
+        'Ad bonus unavailable. Keep playing!');
+    }
+    p.done(ok === true);
+  },
+  cancel() {
+    if (!Ads.pending) return;
+    if (Ads.pending.phase === 'showing') Ads.orphaned = true;
+    Ads.finish(false, true);
+  },
+  callback(ok) {
+    // The old native bridge has no per-request ID: do not let a late callback
+    // award the next wave's bonus. Wait for it before accepting another request.
+    if (Ads.orphaned) { Ads.orphaned = false; return; }
+    if (Ads.pending?.phase === 'showing') Ads.finish(ok === true);
+  },
 };
-window.__adDone = ok => Ads.finish(ok);
+document.getElementById('next').addEventListener('click', () => Ads.cancel(), true);
+window.__adDone = ok => Ads.callback(ok);
 
 // ---------- Levels ----------
 // themes: sky top/bottom, sea top/bottom, road shade
