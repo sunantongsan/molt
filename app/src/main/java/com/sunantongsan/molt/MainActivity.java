@@ -1,6 +1,10 @@
 package com.sunantongsan.molt;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.widget.Toast;
+import com.android.billingclient.api.*;
+import java.util.*;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
@@ -16,6 +20,7 @@ import android.webkit.WebView;
 
 public class MainActivity extends Activity {
     private WebView web;
+    private Store store;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -55,6 +60,8 @@ public class MainActivity extends Activity {
             }
         });
         web.addJavascriptInterface(new MoltAds(this, web), "AndroidAds");
+        store = new Store();
+        web.addJavascriptInterface(store,"MoltStore");
         hideBars();
         web.addJavascriptInterface(new PatchBridge(), "AndroidPatch");
         web.loadUrl(Patcher.startUrl(this));
@@ -90,5 +97,103 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onPause() { super.onPause(); if (web != null) web.onPause(); }
-    @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); }
+    @Override protected void onResume() { super.onResume(); if (web != null) web.onResume(); if(store!=null)store.sync(false); }
+
+    @Override protected void onDestroy(){if(store!=null)store.client.endConnection();super.onDestroy();}
+    private class Store implements PurchasesUpdatedListener {
+        final String silver="molt_vip_2x", gold="molt_vip_3x", upgrade="molt_vip_upgrade";
+        final BillingClient client;
+        boolean connecting, busy, requested, paying;
+        volatile int tier=getPreferences(0).getInt("vip",1);
+        boolean th;
+        Store(){
+            client=BillingClient.newBuilder(MainActivity.this).setListener(this)
+             .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
+             .enableAutoServiceReconnection().build();
+        }
+        @JavascriptInterface public int level(){return tier;}
+        @JavascriptInterface public void shop(boolean thai){runOnUiThread(()->{th=thai;sync(true);});}
+        void msg(String t,String e){Toast.makeText(MainActivity.this,th?t:e,Toast.LENGTH_SHORT).show();}
+        void failed(){busy=false;if(requested)msg("เชื่อมต่อ Google Play ไม่สำเร็จ ลองใหม่อีกครั้ง","Google Play unavailable. Please retry.");requested=false;}
+        void sync(boolean show){
+            if(isDestroyed()||isFinishing()||paying)return;
+            requested|=show;
+            if(connecting||busy)return;
+            if(!client.isReady()){
+                connecting=true;
+                client.startConnection(new BillingClientStateListener(){
+                  public void onBillingSetupFinished(BillingResult r){runOnUiThread(()->{connecting=false;if(r.getResponseCode()==0)sync(false);else failed();});}
+                  public void onBillingServiceDisconnected(){runOnUiThread(()->{connecting=false;failed();});}
+                });return;
+            }
+            busy=true;
+            client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType("inapp").build(),
+                (result,list)->runOnUiThread(()->restore(result,list)));
+        }
+        void restore(BillingResult r,List<Purchase> list){
+            busy=false;if(isDestroyed()||isFinishing())return;
+            if(r.getResponseCode()!=0){failed();return;}
+            Set<String> ids=new HashSet<>();boolean pending=false;
+            List<Purchase> ack=new ArrayList<>();
+            for(Purchase q:list){
+                if(!getPackageName().equals(q.getPackageName())||q.getPurchaseToken().isEmpty()||q.getSignature().isEmpty())continue;
+                if(Collections.disjoint(q.getProducts(),Arrays.asList(silver,gold,upgrade)))continue;
+                if(q.getPurchaseState()==Purchase.PurchaseState.PENDING){pending=true;continue;}
+                if(q.getPurchaseState()!=Purchase.PurchaseState.PURCHASED)continue;
+                ids.addAll(q.getProducts());if(!q.isAcknowledged())ack.add(q);
+            }
+            int old=tier;
+            tier=ids.contains(gold)||(ids.contains(silver)&&ids.contains(upgrade))?3:ids.contains(silver)?2:1;
+            getPreferences(0).edit().putInt("vip",tier).apply();
+            for(Purchase q:ack){
+                if(q.getProducts().contains(upgrade)&&!ids.contains(silver))continue;
+                client.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(q.getPurchaseToken()).build(),
+                  res->{if(res.getResponseCode()!=0)runOnUiThread(()->msg("เปิดเกมอีกครั้งเพื่อยืนยันการซื้อ","Reopen the game to retry purchase acknowledgement"));});
+            }
+            if(web!=null)web.evaluateJavascript("window.refreshVIP && window.refreshVIP()",null);
+            if(old<tier)msg("เปิดใช้ VIP ×"+tier+" แล้ว","VIP ×"+tier+" activated");
+            if(!requested)return;
+            requested=false;
+            if(pending){msg("รอการชำระเงิน กรุณาอย่าซื้อซ้ำ","Payment pending. Do not repurchase.");return;}
+            if(tier==3){msg("ใช้ VIP ×3 อยู่แล้ว","VIP ×3 active");return;}
+            final int at=tier;
+            List<QueryProductDetailsParams.Product> items=new ArrayList<>();
+            for(String id:at==2?Arrays.asList(upgrade):Arrays.asList(silver,gold))
+                items.add(QueryProductDetailsParams.Product.newBuilder().setProductId(id).setProductType("inapp").build());
+            client.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(items).build(),
+                (res,data)->runOnUiThread(()->showProducts(at,data.getProductDetailsList())));
+        }
+        void showProducts(int at,List<ProductDetails> products){
+            if(at!=tier||isDestroyed()||isFinishing()||paying)return;
+            List<String> titles=new ArrayList<>();List<BillingFlowParams> flows=new ArrayList<>();
+            for(ProductDetails d:products){
+                String id=d.getProductId();
+                if(at==2?!upgrade.equals(id):!gold.equals(id)&&!silver.equals(id))continue;
+                if(d.getOneTimePurchaseOfferDetailsList()==null)continue;
+                ProductDetails.OneTimePurchaseOfferDetails best=null;
+                for(ProductDetails.OneTimePurchaseOfferDetails o:d.getOneTimePurchaseOfferDetailsList())
+                    if(best==null||o.getPriceAmountMicros()<best.getPriceAmountMicros())best=o;
+                if(best==null)continue;
+                titles.add((id.equals(silver)?"VIP ×2":id.equals(gold)?"VIP ×3 👑":"VIP ×2 → ×3 👑")+"   "+best.getFormattedPrice());
+                BillingFlowParams.ProductDetailsParams opt=BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(d).setOfferToken(best.getOfferToken()).build();
+                flows.add(BillingFlowParams.newBuilder().setProductDetailsParamsList(Collections.singletonList(opt)).build());
+            }
+            if(flows.isEmpty()){msg("ยังไม่มีบัตรจำหน่ายใน Google Play","VIP currently unavailable on Google Play");return;}
+            new AlertDialog.Builder(MainActivity.this).setTitle(th?"เหรียญต่อสู้ถาวร • ซื้อครั้งเดียว":"Permanent battle coins • Pay once")
+                .setItems(titles.toArray(new String[0]),(dialog,i)->{
+                    if(paying||at!=tier)return;
+                    paying=true;
+                    if(client.launchBillingFlow(MainActivity.this,flows.get(i)).getResponseCode()!=0){
+                        paying=false;msg("เริ่มการซื้อไม่ได้","Unable to start checkout");sync(false);
+                    }
+                }).setNegativeButton(android.R.string.cancel,null).show();
+        }
+        public void onPurchasesUpdated(BillingResult r,List<Purchase> purchases){
+            runOnUiThread(()->{paying=false;sync(false);
+                if(r.getResponseCode()!=0&&r.getResponseCode()!=1)msg("ตรวจสอบสถานะกับ Google Play","Check purchase status in Google Play");
+                if(purchases!=null)for(Purchase q:purchases)if(q.getPurchaseState()==Purchase.PurchaseState.PENDING)
+                    msg("รอการชำระเงิน","Payment pending");
+            });
+        }
+    }
 }
