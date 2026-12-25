@@ -18,7 +18,7 @@
   const style = document.createElement('style');
   style.textContent = 'html:not(.pi-ads) #adBtn,html:not(.pi-ads) #xAd{display:none!important}' +
     '#piUser{position:absolute;left:10px;bottom:8px;z-index:3;border:0;border-radius:10px;padding:6px 10px;background:rgba(0,0,0,.45);color:#fff;font:700 13px Mitr,system-ui,sans-serif}' +
-    '#piTeam{position:absolute;left:0;right:0;bottom:40px;z-index:3;text-align:center;pointer-events:none;color:#fff;font:700 14px Mitr,system-ui,sans-serif;text-shadow:0 1px 3px #000}' +
+    '#piTeam{text-align:center;pointer-events:none;color:#fff;font:700 14px Mitr,system-ui,sans-serif;text-shadow:0 1px 3px #000;margin-top:4px}' +
     '#piLinks{position:absolute;right:10px;bottom:10px;z-index:3;font:600 12px Mitr,system-ui,sans-serif}#piLinks a{color:#fff;text-shadow:0 1px 2px #000;margin-left:10px}';
   document.head.appendChild(style);
 
@@ -28,13 +28,13 @@
   const th = () => typeof gameLanguage === 'undefined' || gameLanguage === 'th';
   links.innerHTML = th() ? '<a href="privacy.html">ความเป็นส่วนตัว</a><a href="terms.html">ข้อตกลง</a>' : '<a href="privacy.html">Privacy</a><a href="terms.html">Terms</a>';
   const team = document.createElement('div'); team.id = 'piTeam'; team.textContent = 'by Duck Clans Team';
-  if (welcome) welcome.append(badge, links, team);
+  if (welcome) { welcome.append(badge, links); (welcome.querySelector('.wbox') || welcome).append(team); }
   function paint() {
     badge.disabled = S.login !== 'failed';
     badge.textContent = S.login === 'ok' ? '@' + S.user.username
       : S.login === 'busy' ? (th() ? 'กำลังเข้าสู่ระบบ Pi…' : 'Signing in with Pi…')
       : S.login === 'failed' ? (th() ? 'เข้าสู่ระบบด้วย Pi' : 'Sign in with Pi')
-      : (th() ? 'เปิดใน Pi Browser เพื่อเข้าสู่ระบบ' : 'Open in Pi Browser to sign in');
+      : (th() ? 'เปิดใน Pi Browser' : 'Open in Pi Browser to sign in');
   }
 
   async function preload() {
