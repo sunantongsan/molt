@@ -13,6 +13,6 @@ global.fetch = async (u, o) => { seen.push([u, o.headers.Authorization]); return
   me = 401; assert.equal((await go('ad-verify', { accessToken: 'x', adId: 'a' }))[0], 401);
   me = 500; assert.equal((await go('login', { accessToken: 'x' }))[0], 502);
   delete process.env.PI_API_KEY; assert.equal((await go('ad-verify', { accessToken: 't', adId: 'a' }))[0], 503);
-  for (const [host, c] of [['molt-duck-test.vercel.app', 200], ['molt-duck.vercel.app', 404], ['constructor', 404]]) { const r = res(); r.send = () => r; require('../api/validation-key')({ headers: { host } }, r); assert.equal(r.c, c); }
+  for (const [host, c] of [['molt-duck-test.vercel.app', 200], ['molt-duck.vercel.app', 200], ['x.vercel.app', 404], ['constructor', 404]]) { const r = res(); r.send = () => r; require('../api/validation-key')({ headers: { host } }, r); assert.equal(r.c, c); }
   console.log('ok');
 })();
