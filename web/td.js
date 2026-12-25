@@ -1365,7 +1365,7 @@ function tapField(cx, cy) {
       return;
     } }
   // Include the entire visible build marker and price in the touch target.
-  if (D.phase === 'build') {
+  if (D.phase === 'build' || D.phase === 'wave') {
     for (let i = 0; i < SLOTS; i++) {
       if (platAt(i)) continue;
       const q = platPos(i), pos = dproj(q.x, q.y);
@@ -2202,7 +2202,7 @@ const DUCK_DEFENDER_ART = { xbow: 'duck_crossbow_art', fire: 'duck_chili_art', r
 function drawPlatform(s) {
   const q = platPos(s), p = dproj(q.x, q.y), pl = platAt(s), k = dk;
   if (D.moveFrom === s) { ctx.save(); ctx.globalAlpha = 0.5 + Math.sin(performance.now() / 120) * 0.3; }
-  if (!pl) { if (D.phase !== 'wave') drawEmptySlot(s, p); return; }
+  if (!pl) { drawEmptySlot(s, p); return; }
   if (!pl) {
     ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.setLineDash([5, 5]); ctx.lineWidth = 2;
     ctx.beginPath(); ctx.ellipse(p.x, p.y, k * 0.6, k * 0.36, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
@@ -2908,6 +2908,12 @@ function drawEmptySlot(s, p) {
   ctx.save(); ctx.translate(p.x, p.y);
   function disc(x, y, r, color) {
     ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fillStyle=color; ctx.fill();
+  }
+  // enough coins: a glowing ring grows out of the button, so it stands out in the middle of a fight too
+  if (can) {
+    const k = performance.now() / 1100 % 1;
+    ctx.globalAlpha = 1 - k; ctx.strokeStyle = '#fff396'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(0, y, r + 2 + k * r * .7, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
   }
   disc(0,y+2,r+2,'#372817');
   disc(0,y,r+1,can ? '#fff396' : '#ffffff');
