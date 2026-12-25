@@ -245,6 +245,18 @@ function catIntroUpdate(dt) {
   const line = INTRO_LINES[I.list[I.i]] || ['', ''];
   if (I.t > line[1].length / 26 + 3.2) catIntroNext();
 }
+// Thai has no spaces: break lines between words, and lay out the whole sentence first so words don't jump while typing.
+const WORDS = typeof Intl !== 'undefined' && Intl.Segmenter ? new Intl.Segmenter('th', { granularity: 'word' }) : null;
+function wrapWords(text, width) {
+  const parts = WORDS ? Array.from(WORDS.segment(text), w => w.segment) : text.split(/(?<= )/), lines = [];
+  let cur = '';
+  for (const w of parts) {
+    if (cur && ctx.measureText((cur + w).trimEnd()).width > width) { lines.push(cur); cur = ''; }
+    if (ctx.measureText(w).width <= width) cur += w;
+    else for (const ch of w) { if (ctx.measureText(cur + ch).width > width) { lines.push(cur); cur = ''; } cur += ch; }
+  }
+  lines.push(cur); return lines;
+}
 function drawCatIntro() {
   const I = D.intro; if (!I) return;
   const kind = I.list[I.i], line = INTRO_LINES[kind] || [kind, ''], t = I.t, now = performance.now() / 1000;
@@ -284,15 +296,14 @@ function drawCatIntro() {
   const KW = 'boss_walk';
   if (kind !== 'boss' && ready(IMG[KW])) { ctx.save(); ctx.translate(kx, ky); ctx.scale(1 + talk * 0.004, 1 - talk * 0.004); drawFrame(KW, 0, 0, 0, sh * 0.95, false); ctx.restore(); }
   // speech bubble with typed text
-  const shown = line[1].slice(0, Math.floor(t * 26)), bx = W * 0.05, by = H * 0.13, bw = W * 0.9;
+  const bx = W * 0.05, by = H * 0.13, bw = W * 0.9;
   ctx.font = '800 17px Mitr,system-ui,sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-  const lines = []; let cur = '';
-  for (const ch of shown) { if (ctx.measureText(cur + ch).width > bw - 28) { lines.push(cur); cur = ''; } cur += ch; } lines.push(cur);
+  const lines = wrapWords(line[1], bw - 28); let left = Math.floor(t * 26);
   const bh = 22 + Math.max(2, lines.length) * 24;
   ctx.fillStyle = '#fffaf0'; roundRect(bx, by, bw, bh, 16); ctx.fill(); ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 3; ctx.stroke();
   ctx.beginPath(); ctx.moveTo(bx + bw * 0.18, by + bh - 1); ctx.lineTo(bx + bw * 0.14, by + bh + 22); ctx.lineTo(bx + bw * 0.28, by + bh - 1); ctx.closePath(); ctx.fillStyle = '#fffaf0'; ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#3a2a1a'; lines.forEach((l, i) => ctx.fillText(l, bx + 14, by + 12 + i * 24));
-  ctx.font = '900 12px Mitr,system-ui,sans-serif'; ctx.fillStyle = '#d8352a'; ctx.fillText(tr("ราชาแมว:"), bx + 14, by - 16);
+  ctx.fillStyle = '#3a2a1a'; lines.forEach((l, i) => { if (left > 0) ctx.fillText(l.slice(0, left), bx + 14, by + 12 + i * 24); left -= l.length; });
+  ctx.font = '900 12px Mitr,system-ui,sans-serif'; ctx.fillStyle = '#d8352a'; ctx.fillText(tr("ราชาแมว:"), Math.max(bx + 14, 76), by - 16);   // clear of the star row
   // a scared duck at the bottom
   if (t > 0.9 && ready(IMG.k_duck_act)) {
     const dx = W * 0.22 + Math.sin(now * 40) * 2, dy = H * 0.82;
@@ -1786,6 +1797,7 @@ function renderDayCard() {
 function fitField() { if (W > 0 && H > 0) dk = Math.min(W / VIEW_W, H / 15); }
 function tdDraw() {
   if (!D) return;
+  { const bar = $('itemBar'), v = D.phase === 'intro' ? 'hidden' : ''; if (bar.style.visibility !== v) bar.style.visibility = v; }   // the 'tap to continue' line sits here
   fitField();
   ctx.save();
   if (D.shake > 0) ctx.translate((Math.random() - 0.5) * 30 * D.shake, (Math.random() - 0.5) * 30 * D.shake);
