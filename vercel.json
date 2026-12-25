@@ -2,5 +2,11 @@
   "framework": null,
   "installCommand": "true",
   "buildCommand": "node pi/build.cjs",
-  "outputDirectory": "pi-dist"
+  "outputDirectory": "pi-dist",
+  "rewrites": [
+    {
+      "source": "/validation-key.txt",
+      "destination": "/api/validation-key"
+    }
+  ]
 }

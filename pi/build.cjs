@@ -13,5 +13,4 @@ const swap = (a, b) => { if (html.split(a).length !== 2) throw new Error('expect
 swap('</head>', '<script src="https://sdk.minepi.com/pi-sdk.js"></script>\n<script>window.MOLT_PI=' + JSON.stringify(cfg) + '</script>\n</head>');
 swap('</body>', '<script src="pi.js"></script>\n</body>');
 fs.writeFileSync(file, html);
-if (process.env.PI_VALIDATION_KEY) fs.writeFileSync(path.join(out, 'validation-key.txt'), process.env.PI_VALIDATION_KEY.trim());
-console.log('pi-dist ready', cfg, process.env.PI_VALIDATION_KEY ? 'with validation key' : 'no validation key');
+console.log('pi-dist ready', cfg);
