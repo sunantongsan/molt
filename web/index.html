@@ -120,6 +120,11 @@
   .tutBtns button{border:0;border-radius:12px;padding:10px 18px;font:800 15px Mitr,system-ui,sans-serif;cursor:pointer}
   #tutNext{background:#4fb35b;color:#fff;box-shadow:0 4px 0 #2d7a36}
   #tutSkip{background:#e9dcc4;color:#6b5a40}
+  #tutTitle{font:800 13px/1.3 Mitr,system-ui,sans-serif;color:#815a23;margin:0 0 8px}
+  #tutBox{max-height:calc(100dvh - 100px);overflow:auto}
+  #helpBtn.guideReady{outline:3px solid #ffe680;outline-offset:2px;animation:guideGlow 1.4s ease-in-out infinite}
+  @keyframes guideGlow{50%{box-shadow:0 0 16px 4px #ffe680,0 5px 0 #2b6aa8}}
+  @media(prefers-reduced-motion:reduce){#helpBtn.guideReady{animation:none}#tutHand{animation:none}}
   #tutDots{text-align:center;margin-top:8px;font-size:10px;letter-spacing:4px;color:#c9b48c}
   #defHint{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:rgba(0,0,0,.6);color:#fff;padding:8px 14px;border-radius:12px;font:700 13px Mitr,system-ui,sans-serif;white-space:nowrap;z-index:4;pointer-events:none}
   .wrow{background:#f3e8d3;border-radius:14px;padding:8px 10px;margin:8px 0}
@@ -203,7 +208,7 @@
   </div>
   <button id="houseBtn" class="roundbtn">🏠<small data-tr="บ้าน">บ้าน</small></button>
   <button id="raidBtn" class="roundbtn raidb">⚔️<small data-tr="บุกแมว">บุกแมว</small></button>
-  <button id="helpBtn" class="roundbtn help">❓<small data-tr="วิธีเล่น">วิธีเล่น</small></button>
+  <button id="helpBtn" class="roundbtn help" data-label="วิธีเล่น">❓<small data-tr="วิธีเล่น">วิธีเล่น</small></button>
   <button id="settingsBtn" type="button" data-label="ตั้งค่า">⚙️</button>
   <div id="itemBar"></div>
 </div>
@@ -228,7 +233,7 @@
 <div id="tut" class="hidden">
   <div id="tutSpot"></div>
   <div id="tutHand">👆</div>
-  <div id="tutBox"><div id="tutText"></div><div class="tutBtns"><button id="tutSkip" data-tr="ข้าม">ข้าม</button><button id="tutNext" data-tr="ต่อไป ▶">ต่อไป ▶</button></div><div id="tutDots"></div></div>
+  <div id="tutBox" role="dialog" aria-modal="true" aria-labelledby="tutTitle"><div id="tutTitle"></div><div id="tutText"></div><div class="tutBtns"><button id="tutSkip" data-tr="ข้าม">ข้าม</button><button id="tutNext" data-tr="ต่อไป ▶">ต่อไป ▶</button></div><div id="tutDots"></div></div>
 </div>
 <div id="result" class="ui hidden">
   <h2 id="rTitle" data-tr="ชนะ!">ชนะ!</h2>

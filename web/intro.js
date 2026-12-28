@@ -31,7 +31,7 @@ function endIntro() {
   save.introSeen = true; persist();
   enterTD();
   if (introDone) introDone();
-  else if (!save.tut.td) setTimeout(() => runTut('td'), 400);
+  else queueDefenseGuide();
 }
 function introUpdate(dt) {
   // follow the video clock; if the video can't play, captions still advance on their own
