@@ -198,7 +198,7 @@ function startWave() {
   if (D.phase !== 'build') return;
   SFX.init(); SFX.play('horn');
   closeSheet();
-  D.phase = 'wave'; D.t = 0; D.banner = 2.5; D.bossBanner = false; D.bannerTxt = null; D.eshots = []; D.slowT = 0; D.killed = 0; D.earned = 0; D.revived = false;
+  D.phase = 'wave'; D.t = 0; D.banner = 2.5; D.bossBanner = false; D.bannerTxt = null; D.eshots = []; D.slowT = 0; D.killed = 0; D.earned = 0; D.kingDown = D.patrolDone = false; D.revived = false;
   D.queue = buildWave(T.wave); D.ladders = []; D.thief = null;
   { const wx = WEATHERS[weatherOf(T.wave)]; if (weatherOf(T.wave) !== 'sun') toast(tr("{0} วันนี้{1}", wx.icon, wx.name)); }
   D.total = D.queue.length;
@@ -840,7 +840,7 @@ function hurtCat(c, dmg, src) {
     if (!c.boss && c.kind !== 'chief' && c.kind !== 'cart' && c.kind !== 'ram' && !c.lift && Math.random() < 0.55) c.fly = { t: 0, vx: (Math.random() - 0.5) * 6, vh: 7 + Math.random() * 4, spin: (Math.random() < 0.5 ? -1 : 1) * (10 + Math.random() * 8) };
     // nearby duck archers cheer
     if (c.boss) {
-      SFX.play('bossDie'); D.shake = 0.6; D.slowT = 1.8; D.flashT = 0.35;
+      D.kingDown=true; SFX.play('bossDie'); D.shake = 0.6; D.slowT = 1.8; D.flashT = 0.35;
       D.banner = 2.2; D.bannerTxt = tr("ราชาแมวล้มแล้ว!! 🎉");
       addFx('ring', c.x, c.y, '#ffd84a'); addFx('boom', c.x, c.y, '#ffd84a');
       for (let i = 0; i < 40; i++) confetti(c.x, c.y);
@@ -849,7 +849,7 @@ function hurtCat(c, dmg, src) {
       addFx('poof', c.x, c.y, '#ffffff');
       for (let i = 0; i < 3; i++) D.parts.push({ x: c.x, y: c.y, h: 1.0, vx: (Math.random() - 0.5) * 2, vy: (Math.random() - 0.5) * 1.2, vh: 3 + Math.random() * 2, t: 0, life: 0.7, kind: 'star' });
     }
-    const co = c.boss ? 150 : c.kind === 'chief' ? 40 + T.wave * 3 : c.kind === 'ram' ? 15 + T.wave * 2 : c.kind === 'tank' || c.kind === 'steel' ? 6 + Math.floor(T.wave / 2) : c.kind === 'knight' ? 3 + Math.floor(T.wave / 2) : (Math.random() < 0.7 ? 2 + Math.floor(T.wave / 2) : 0);
+    const co = Campaign.coins(c.boss ? 150 : c.kind === 'chief' ? 40 + T.wave * 3 : c.kind === 'ram' ? 15 + T.wave * 2 : c.kind === 'tank' || c.kind === 'steel' ? 6 + Math.floor(T.wave / 2) : c.kind === 'knight' ? 3 + Math.floor(T.wave / 2) : (Math.random() < 0.7 ? 2 + Math.floor(T.wave / 2) : 0));
     if (co) {
       save.coins += co; D.earned += co;
       D.floats.push({ x: c.x, y: c.y - 0.6, t: 0, text: '+' + co + '🪙', color: '#ffd84a' });
@@ -1260,7 +1260,7 @@ function endWave(won) {
   collectAll();
   if (won) {
     for (let i = 0; i < 50; i++) confetti((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3);
-    const st = D.vicStars || 3, bonus = Math.round((40 + T.wave * 15) * (0.6 + st * 0.2));
+    const st = D.vicStars || 3, bonus = Campaign.coins((40 + T.wave * 15) * (0.6 + st * 0.2));
     save.coins += bonus; D.earned += bonus; T.lastStars = st;
     showWaveResult(true, bonus);
     if (st >= 3) openChest(() => { renderTdHud(); });
@@ -1279,6 +1279,7 @@ function showWaveResult(won, bonus) {
   $('rTitle').textContent = won ? tr("ผ่านวันที่ {0}! {1}", T.wave, '⭐'.repeat(D.vicStars || 3)) : tr("แมวแย่งไข่ทองคำไปแล้ว! 😿");
   $('rTitle').style.color = won ? '#ffd84a' : '#ff7a7a';
   $('rInfo').textContent = won ? tr("ล้มแมว {0} ตัว • โบนัส 🪙{1}", D.killed, bonus) : tr("ล้มแมวได้ {0} ตัว • ยังเหลือแมวอีก {1} ตัว", D.killed, D.cats.filter(c => c.hp > 0).length + D.queue.length);
+  Campaign.finish(D, won);
   $('rCoins').textContent = earned;
   const ab = $('adBtn'), nx = $('next');
   ab.classList.remove('hidden');
@@ -1435,7 +1436,7 @@ function collectAll() {
   let sum = 0;
   for (const d of D.drops) { sum += d.v; if (Math.random() < 0.4) flyCoin(d.x, d.y, Math.random() * 0.3); }
   D.drops = [];
-  if (sum > 0) { sum = Math.round(sum); save.coins += sum; D.earned += sum; }
+  if (sum > 0) { sum = Campaign.coins(sum); save.coins += sum; D.earned += sum; }
 }
 function leadUpdate(dt) {
   const L = D.lead;
@@ -1516,7 +1517,7 @@ function leadUpdate(dt) {
     if (c.pull) { const sp = 9 * dt; if (dl < sp + 0.15) { c.got = true; got += c.v; } else { c.x += (L.x - c.x) / dl * sp; c.y += (L.y - c.y) / dl * sp; } }
   }
   if (got) {
-    got = Math.round(got); save.coins += got; D.earned += got; D.hudPulse = 0.2;
+    got = Campaign.coins(got); save.coins += got; D.earned += got; D.hudPulse = 0.2;
     D.drops = D.drops.filter(c => !c.got);
     if ((D.coinSfx = (D.coinSfx || 0) - 1) <= 0) { SFX.play('coin'); D.coinSfx = 2; }
     D.floats.push({ x: L.x, y: L.y - 0.3, t: 0, text: '+' + got, color: '#ffd84a', small: true });
@@ -3412,9 +3413,10 @@ function drawLeader() {
     cartoonScale((L.moving ? 0.11 : -0.16) * transition, 0.1 * stride);
     cartoonStep(h, L.walkT * Math.PI, stride);
   }
+  Campaign.gear(h,false);
   drawFrame(img, fr, 0, 0, h, false);
   drawItem('it_apron', w * 0.08, -h * 0.33, h * 0.42);
-  if (T.lead.atk + T.lead.spd >= 7) drawItem('it_chefhat', w * 0.02, -h * 0.98, h * 0.42);
+  if (!Campaign.gear(h,true) && T.lead.atk + T.lead.spd >= 7) drawItem('it_chefhat', w * 0.02, -h * 0.98, h * 0.42);
   // ladle (or frying pan once upgraded) in the front wing
   const big = T.lead.atk >= 5, sw = L.swingT > 0 ? (L.swingT > 0.18 ? -1.3 : 1.1) : 0.35 + Math.sin(L.walkT * 2) * 0.1;
   const bakedWeapon = img === 'duck_spoon_art' || (img === 'k_duck_act' && fr < 2 && IMG[img] instanceof HTMLCanvasElement);

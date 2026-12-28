@@ -106,6 +106,7 @@ function onWelcomeDone(fn) { if (WEL.open) WEL.after.push(fn); else fn(); }
     fill.classList.remove('busy'); fill.style.width = '100%';
     msg.textContent = text || tr("พร้อมแล้ว!"); go.style.display = ''; skip.style.display = 'none';
     showNewYearGift();
+    if(!WEL.resume)queueMicrotask(()=>{if(WEL.open)Campaign.menu(go);});
     if (WEL.resume) { const r = WEL.resume; WEL.resume = null; close(); if (r === 'exp') setTimeout(() => { try { if (state === 'td' && D && D.phase === 'build') startWave(); } catch (e) {} }, 250); }
   }
   function curVersion() { try { return window.AndroidPatch ? AndroidPatch.version() : 0; } catch (e) { return 0; } }
@@ -161,4 +162,75 @@ function onWelcomeDone(fn) { if (WEL.open) WEL.after.push(fn); else fn(); }
   window.closeWelcome = close;
   go.onclick = close;
   skip.onclick = close;
+})();
+
+// Coin rules use Bangkok calendar days. Save data never grants paid privileges.
+const Campaign = (() => {
+  const thai = gameLanguage==='th', t=(a,b)=>thai?a:b;
+  const day=()=>Math.floor((Date.now()+25200000)/86400000);
+  const weekend=()=>[0,6].includes((day()+4)%7);
+  let vip=1, label;
+  function sync(){
+    try { const n=window.MoltStore?.level(); vip=n===2||n===3?n:1; } catch(_){vip=1}
+    if(label)label.textContent='👑 VIP '+(vip>1?'×'+vip:t('ถาวร','shop'));
+  }
+  window.refreshVIP=sync;sync();
+  function coins(n){return Math.round(n)*Math.max(vip,weekend()?2:1)}
+  function week(){
+    const d=day(), x=save.eggPatrol;
+    if(!x || d>=x.start+7)save.eggPatrol={start:d,stamps:[],boss:false};
+    return save.eggPatrol;
+  }
+  function finish(battle,won){
+    if(battle.patrolDone && !won)return;
+    battle.patrolDone=true;
+    const x=week(), d=day();
+    if(d<x.start)return;
+    let plus=0;
+    if(won&&battle.kingDown&&!x.boss){x.boss=true;plus+=100}
+    if((won||battle.killed>=10)&&!x.stamps.includes(d)){
+      x.stamps.push(d);plus+=25;
+      if(x.stamps.length===5){save.eggCrown=true;plus+=100}
+    }
+    if(plus){
+      save.coins+=plus;
+      $('rInfo').textContent+=' • 🥚 '+x.stamps.length+'/7  +'+plus+' 🪙';
+      persist();
+    }
+  }
+  function menu(go){
+    const x=week();persist();
+    const bar=document.createElement('div');
+    bar.style.cssText='display:flex;gap:8px;justify-content:center;width:100%';
+    go.before(bar);
+    function button(str,fn,color){
+      const b=document.createElement('button');b.textContent=str;b.onclick=fn;
+      b.style.cssText='border:2px solid #ffdc86;border-radius:15px;padding:10px 12px;font:700 min(4vw,17px) Mitr,sans-serif;background:'+color+';color:white;box-shadow:0 3px #452039';
+      b.onpointerdown=()=>b.style.transform='scale(.94)';
+      b.onpointerup=b.onpointercancel=b.onpointerleave=()=>b.style.transform='';
+      bar.appendChild(b);return b;
+    }
+    button('🥚 '+t('ภารกิจ','Patrol')+' '+x.stamps.length+'/7',()=>{
+      const win=document.createElement('div');win.style.cssText='position:fixed;inset:0;background:#141130c9;display:grid;place-items:center;z-index:999999;padding:15px';
+      const card=document.createElement('section');card.style.cssText='max-height:85vh;overflow:auto;background:linear-gradient(#234566,#152745);border:3px solid #ffdb83;border-radius:24px;color:white;padding:20px;max-width:370px;font:500 16px/1.45 Mitr,sans-serif;text-align:center;box-shadow:0 9px #10203e';
+      card.innerHTML='<strong style="font-size:21px;color:#ffe27c">'+t('7 วันพิทักษ์ไข่ทองคำ','7-day Golden Egg Patrol')+'</strong><p>'+Array.from({length:7},(_,i)=>x.stamps.includes(x.start+i)?'✅':x.start+i<day()?'➖':'🥚').join(' ')+'</p>'+t('วันที่ ','Day ')+(day()-x.start+1)+'/7 • '+t('เวลาไทย','UTC+7')+'<p>'+t('ชนะหรือล้มแมว 10 ตัวในศึกเดียว รับ 25 เหรียญวันละครั้งเมื่อจบศึก สะสม 5 วันรับมงกุฎพร้อมผ้าคลุมและ 100 เหรียญ','Win or defeat 10 cats in a single battle. Earn 25 coins daily at the results screen. Five days earn a crown, cape and 100 coins.')+'</p><p>'+t('โค่นราชาแมวแล้วชนะ รับ 100 เหรียญครั้งเดียวต่อรอบ','Defeat the Cat King and win for 100 coins once per week.')+(x.boss?' ✅':'')+'</p><p>'+t('เสาร์–อาทิตย์ เหรียญต่อสู้ ×2','Weekend battle coins ×2')+'</p><small>'+t('VIP ×2 หรือ ×3 ถาวร ใช้ตัวคูณสูงสุดเท่านั้น ×3 ได้ชุดผู้บัญชาการด้วย ไม่คูณของขวัญหรือภารกิจ','Permanent VIP ×2 or ×3. Highest rate only. ×3 includes commander gear. Gifts and missions excluded.')+'</small><br>';
+      const close=button(t('กลับ','Back'),()=>win.remove(),'#126b65');card.appendChild(close);win.appendChild(card);document.body.appendChild(win);
+    },'#186458');
+    if(window.MoltStore){
+      label=button('VIP',()=>{try{window.MoltStore.shop(thai)}catch(_){toast(t('ร้านค้าไม่พร้อม','Store unavailable'))}},'#703288');sync();
+    }
+  }
+  function gear(h,front){
+    if(vip!==3&&!save.eggCrown)return false;
+    ctx.save();ctx.scale(h,h);ctx.lineWidth=.035;ctx.strokeStyle='#572618';
+    const gold=vip===3;
+    const poly=(points,color)=>{ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();ctx.fillStyle=color;ctx.fill();ctx.stroke()};
+    if(!front)poly([[-.2,-.56],[.16,-.5],[-.13,-.02],[-.59,-.13]],gold?'#8c2de3':'#ec3447');
+    else {
+      poly([[-.24,-.85],[-.29,-1.16],[-.1,-1.05],[0,-1.24],[.1,-1.05],[.29,-1.16],[.24,-.85]],gold?'#ffcc32':'#6ee7ff');
+      poly([[0,-1.1],[.078,-1],[0,-.92],[-.078,-1]],gold?'#e52246':'#fff495');
+    }
+    ctx.restore();return true;
+  }
+  return {menu,coins,finish,gear,week};
 })();

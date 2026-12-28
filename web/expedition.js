@@ -495,12 +495,13 @@ function showExpResult() {
   const won = X.phase === 'won', st = expStars();
   let bonus = 0;
   if (won) {
-    bonus = Math.round((120 + T.wave * 22) * (0.6 + st * 0.2));
+    bonus = Campaign.coins((120 + T.wave * 22) * (0.6 + st * 0.2));
     save.coins += bonus; X.earned += bonus; T.lastStars = st;
   }
   $('rTitle').textContent = won ? xt("ชนะวันที่ {0}! {1}", T.wave, '⭐'.repeat(st)) : xt("ค่ายใหญ่พังแล้ว! 😿");
   $('rTitle').style.color = won ? '#ffd84a' : '#ff7a7a';
   $('rInfo').textContent = won ? xt("ล้มแมว {0} ตัว • พังป้อม {1} หลัง • โบนัส 🪙{2}", X.killed, X.smashed, bonus) : xt("ล้มแมว {0} ตัว • พังป้อม {1} หลัง", X.killed, X.smashed);
+  Campaign.finish(X,won);
   $('rCoins').textContent = X.earned;
   const ab = $('adBtn'), nx = $('next'), earned = X.earned;
   ab.classList.remove('hidden');
@@ -757,12 +758,12 @@ function hurt(t, dmg, from) {
   if (t.hp > 0) return;
   // something died
   if (t.side === 'cat') {
-    X.killed++; const coin = Math.max(1, Math.round(t.B.coin * (1 + (dayN() - 1) * 0.08) * coinMul())); X.earned += coin; save.coins += coin;
+    X.killed++; const coin = Campaign.coins(Math.max(1, Math.round(t.B.coin * (1 + (dayN() - 1) * 0.08) * coinMul()))); X.earned += coin; save.coins += coin;
     floatText(t.x, t.y + 1.8, '+' + coin + '🪙', '#ffd84a'); coinPop(t.x, t.y); throttle('meow', 0.35);
     t.deadT = 0; if (t.kind === 'chief') { X.shake = 0.5; SFX.play('bossRoar'); }
   } else if (t.side === 'duck') { t.deadT = 0; throttle('quack', 0.3); }
   else if (t.kind && FORTS[t.kind]) {
-    t.alive = false; X.smashed++; const coin = Math.round((t.kind === 'fortress' ? 60 : 18) * (1 + (dayN() - 1) * 0.1)); X.earned += coin; save.coins += coin;
+    t.alive = false; X.smashed++; const coin = Campaign.coins((t.kind === 'fortress' ? 60 : 18) * (1 + (dayN() - 1) * 0.1)); X.earned += coin; save.coins += coin;
     floatText(t.x, t.y + 2.6, '+' + coin + '🪙', '#ffd84a'); for (let i = 0; i < (t.kind === 'fortress' ? 3 : 6); i++) coinPop(t.x, t.y);
     // the fortress falling is the busiest moment of a march (every duck at the gate, the king, the fireworks):
     // keep its effects light — a phone closed the game right there (day 34)
