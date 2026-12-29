@@ -50,8 +50,15 @@ android {
 }
 dependencies {
     implementation 'com.google.android.gms:play-services-ads:25.5.0'
+    // QA only until Meta property, consent and all platform checks are verified.
+    implementation 'com.google.ads.mediation:facebook:6.22.1.0'
     androidTestImplementation 'androidx.test:runner:1.6.2'
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'
     androidTestImplementation 'androidx.test:core:1.6.1'
     androidTestImplementation 'androidx.test.uiautomator:uiautomator:2.3.0'
+}
+
+// Keep the existing Google Mobile Ads SDK; avoid pulling in a second SDK via mediation.
+configurations.configureEach {
+    exclude group: 'com.google.android.libraries.ads.mobile.sdk', module: 'ads-mobile-sdk'
 }
